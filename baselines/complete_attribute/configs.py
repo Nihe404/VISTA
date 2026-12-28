@@ -339,18 +339,6 @@ DATASET_CONFIGS = {
             "lambda_ssg": [0.0001, 0.0001, 0.0001, 0.0001],
             "ssg_normalize": True,
         },
-        "Flickr": {
-            "input_encoder": "mlp", "fusion_norm": "l2-norm",
-            "top_linear_transform": "mlp", "attr_linear_transform": "mlp",
-            "top_layers": 1, "top_alpha": 0.8,
-            "attr_layers": 1, "attr_alpha": 0.8,
-            "fusion_beta": 0.1, "xprop_layers": 1, "xprop_alpha": 0.8,
-            "cprop_layers": 1, "cprop_alpha": 0.1,
-            "lambda_kmeans": 0.006, "temperature": 4.0,
-            "lambda_prop": 5.0,
-            "lambda_ssg": [0.0001, 0.0001, 0.0001, 0.0001],
-            "ssg_normalize": True,
-        },
         "BAT": {
             "input_encoder": "lin", "fusion_norm": "none",
             "top_layers": 3, "top_alpha": 1.0,

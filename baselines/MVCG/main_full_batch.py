@@ -2,7 +2,6 @@ import numpy as np
 from tqdm import tqdm
 import torch
 import random
-import os
 import json
 from pathlib import Path
 
@@ -15,9 +14,6 @@ from baselines.MVCG.utils import (
 
 from baselines.MVCG.models import build_model
 
-os.environ['WANDB_API_KEY'] = ""
-os.environ['WANDB_HOST'] = ""
-                                      
 
 def evaluate_model(
     model,

@@ -1,13 +1,10 @@
-import random
 import time
 
-import numpy as np
 import torch
 import torch.nn.functional as F
 from sklearn.decomposition import PCA
 from torch import optim
-from torch_geometric.utils import to_torch_sparse_tensor
-from torch_geometric.nn.conv.gcn_conv import gcn_norm
+from torch_geometric.utils import to_undirected
 
 from .data import clustering_summary, generate_missing_mask, load_data, normalized_adj, setup_seed
 from .kmeans import cluster
@@ -37,9 +34,10 @@ def normalize_features(x, mode):
 
 def recover_features(x_origin, x_masked, missing_mask, adjacency, steps):
     recovered = x_masked.clone()
+    propagated = x_masked
     reachable = ~missing_mask
     for _ in range(int(steps)):
-        propagated = torch.sparse.mm(adjacency, recovered)
+        propagated = torch.sparse.mm(adjacency, propagated)
         next_reachable = torch.sparse.mm(
             adjacency,
             reachable.to(dtype=propagated.dtype).unsqueeze(1),
@@ -88,6 +86,8 @@ def prototype_loss(logits1, logits2):
 
 def prepare_data(args):
     data, num_classes = load_data(args.dataset)
+    if args.graph_undirected:
+        data.edge_index = to_undirected(data.edge_index, num_nodes=data.num_nodes)
     data.x = normalize_features(data.x.float(), args.feature_norm)
     missing_mask = generate_missing_mask(
         data.num_nodes,
@@ -113,19 +113,42 @@ def prepare_data(args):
         recovered = torch.from_numpy(reduced).float()
     smoothed = smooth(recovered, adjacency, args.gnnlayers)
     topology = torch.sparse.mm(adjacency, smoothed)
-    return data, num_classes, missing_mask, smoothed, topology
+    return data, num_classes, smoothed, topology
+
+
+def cluster_features(base, embedding, args):
+    mode = args.cluster_embedding
+    if mode == "vista":
+        return embedding
+    if mode.endswith("_l2"):
+        base = F.normalize(base, dim=1)
+    residual = args.residual_alpha * embedding
+    if mode.startswith("concat_"):
+        return torch.cat([base, residual], dim=1)
+    fused = base + residual
+    return F.normalize(fused, dim=1) if mode == "residual_l2" else fused
+
+
+def selection_score(metrics, criterion):
+    if criterion == "last":
+        return 0.0
+    if criterion == "mean4":
+        return sum(metrics.values()) / 4
+    if criterion == "nmi_ari":
+        return (metrics["NMI"] + metrics["ARI"]) / 2
+    return metrics[criterion.upper()]
 
 
 def train(args):
     setup_seed(args.seed)
     device = set_device(args.device)
-    data, num_classes, missing_mask, base, topology = prepare_data(args)
+    data, num_classes, base, topology = prepare_data(args)
     base = base.to(device)
     topology = topology.to(device)
     target_mask = torch.ones(data.num_nodes, dtype=torch.bool, device=device)
     model = Encoder_Net(
         base.size(1),
-        args.hidden_dim,
+        args.hidden_dim or base.size(1),
         num_classes,
         temperature=args.temperature,
     ).to(device)
@@ -147,12 +170,15 @@ def train(args):
             args.view_topology_mix,
             True,
         )
-        z1, logits1 = model(first)
-        z2, logits2 = model(second)
+        _, logits1 = model(first)
+        _, logits2 = model(second)
         loss = prototype_loss(logits1, logits2)
         loss.backward()
         optimizer.step()
-        if epoch % args.eval_every != 0 and epoch != args.epochs - 1:
+        if args.selection_metric == "last":
+            if epoch != args.epochs - 1:
+                continue
+        elif epoch % args.eval_every != 0:
             continue
         model.eval()
         with torch.no_grad():
@@ -167,29 +193,21 @@ def train(args):
             z1, _ = model(first)
             z2, _ = model(second)
             embedding = F.normalize((z1 + z2) / 2.0, dim=1, p=2)
-        predictions = cluster(embedding, num_classes, args.seed, args.n_init)
-        metrics = clustering_summary(
-            data.y.cpu().numpy(),
-            predictions,
-        )
-        score = float(metrics["NMI"].item() + metrics["ARI"].item())
-        if best is None or score > best["score"]:
-            best = {
-                "epoch": epoch,
-                "score": score,
-                "metrics": {
-                    "ACC": float(metrics["ClusteringAccuracy"].item()),
-                    "NMI": float(metrics["NMI"].item()),
-                    "ARI": float(metrics["ARI"].item()),
-                    "F1": float(metrics["ClusteringF1"].item()),
-                },
-            }
-        print(
-            f"epoch={epoch} loss={loss.item():.6f} "
-            f"acc={metrics['ClusteringAccuracy'].item() * 100:.2f} "
-            f"nmi={metrics['NMI'].item() * 100:.2f} "
-            f"ari={metrics['ARI'].item() * 100:.2f}"
-        )
+            features = cluster_features(base, embedding, args)
+            predictions = cluster(features, num_classes, args.cluster_distance, n_init=args.n_init)
+        summary = clustering_summary(data.y.cpu().numpy(), predictions)
+        metrics = {
+            "ACC": summary["ClusteringAccuracy"].item(),
+            "F1": summary["ClusteringF1"].item(),
+            "NMI": summary["NMI"].item(),
+            "ARI": summary["ARI"].item(),
+        }
+        score = selection_score(metrics, args.selection_metric)
+        if best is None or score >= best["score"]:
+            best = {"epoch": epoch, "score": score, "metrics": metrics}
+        values = " ".join(f"{name}={value * 100:.2f}" for name, value in metrics.items())
+        print(f"epoch={epoch} loss={loss.item():.6f} {values}")
+    best["selection_metric"] = args.selection_metric
     best["runtime_seconds"] = time.time() - started
     best["dataset"] = args.dataset
     best["seed"] = args.seed

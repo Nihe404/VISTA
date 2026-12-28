@@ -7,10 +7,7 @@ import scipy.sparse as sp
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-from scipy.linalg import solve_sylvester
-from scipy.sparse.linalg import svds
 from sklearn.cluster import KMeans, SpectralClustering
-from sklearn.decomposition import PCA
 from sklearn.feature_extraction.text import TfidfTransformer
 from sklearn.preprocessing import normalize
 from torch_geometric.data import Data
@@ -583,81 +580,6 @@ def _scipy_adjacency(edge_index, num_nodes):
     return adjacency
 
 
-def _cla3gc_optimize(features, anchors, config):
-    identity = np.eye(anchors.shape[0])
-    last_loss = 1e16
-    for epoch in range(config["epochs"]):
-        bbt = anchors @ anchors.T
-        bht = anchors @ features.T
-        b_sq = np.sum(anchors**2, axis=1, keepdims=True)
-        h_sq = np.sum(features**2, axis=1, keepdims=True).T
-        distances = b_sq + h_sq - 2 * (anchors @ features.T)
-        coefficient = np.linalg.solve(
-            bbt + (config["alpha"] + config["gamma"]) * identity,
-            (1 + config["alpha"]) * bht - config["beta"] / 2 * distances,
-        )
-        loss = (
-            np.linalg.norm(features.T - anchors.T @ coefficient, "fro") ** 2
-            + config["alpha"] * np.linalg.norm(bht - coefficient, "fro") ** 2
-            + config["beta"] * np.sum(coefficient * distances)
-            + config["gamma"] * np.linalg.norm(coefficient, "fro") ** 2
-        )
-        if last_loss - loss < config["threshold"] * last_loss:
-            break
-        last_loss = loss
-        anchors = solve_sylvester(
-            coefficient @ coefficient.T,
-            config["alpha"] * (features.T @ features),
-            (coefficient @ features) * (1 + config["alpha"]),
-        )
-    return coefficient, epoch + 1
-
-
-def run_cla3gc(graph, config, device, seed, overrides):
-    del device
-    x = graph.x.numpy()
-    output_dim = min(config["pca_dim"], x.shape[0], x.shape[1])
-    if x.shape[1] >= config["pca_dim"]:
-        x = PCA(n_components=output_dim, random_state=12345).fit_transform(x)
-    adjacency = _scipy_adjacency(graph.edge_index, graph.num_nodes)
-    degree = np.asarray(adjacency.sum(axis=1)).reshape(-1) + 1
-    inv = sp.diags(np.power(np.maximum(degree, 1e-12), -0.5))
-    smooth = inv @ (adjacency + sp.eye(graph.num_nodes)) @ inv
-    filter_matrix = (1 - config["filter_p"]) * sp.eye(graph.num_nodes) + config[
-        "filter_p"
-    ] * smooth
-    filtered = x
-    for _ in range(config["filter_steps"]):
-        filtered = filter_matrix @ filtered
-    anchor_count = min(config["anchors"], graph.num_nodes)
-    anchor_kmeans = KMeans(
-        n_clusters=anchor_count,
-        random_state=config["anchor_seed"],
-        n_init=10,
-    ).fit(filtered)
-    coefficient, actual_epochs = _cla3gc_optimize(
-        np.asarray(filtered), anchor_kmeans.cluster_centers_, config
-    )
-    rank = min(max(graph.num_classes, 30), min(coefficient.shape) - 1)
-    if coefficient.shape[0] <= max(graph.num_classes, 30):
-        _, _, right = np.linalg.svd(coefficient, full_matrices=False)
-    else:
-        _, _, right = svds(coefficient, k=rank, which="LM")
-    predictions = KMeans(
-        n_clusters=graph.num_classes,
-        random_state=config["cluster_seed"],
-        n_init=config["kmeans_n_init"],
-    ).fit_predict(right.T)
-    metrics = clustering_metrics(graph.y, predictions)
-    return metrics, predictions, {
-        "optimization_epochs": actual_epochs,
-        "fixed_parameter_note": (
-            "No Cora defaults are released; fixed neutral values replace the "
-            "source's label-selected grid."
-        ),
-    }
-
-
 def run_sagsc(graph, config, device, seed, overrides):
     features = _tfidf_l2_features(graph.x, device)
     model = SAGSC(
@@ -848,7 +770,6 @@ RUNNERS = {
     "s3gc": run_s3gc,
     "ggd": run_ggd,
     "ssgc": run_ssgc,
-    "cla3gc": run_cla3gc,
     "sagsc": run_sagsc,
     "ms2cag": run_ms2cag,
     "ancka": run_ancka,

@@ -32,7 +32,6 @@ def load_pyg_dataset(dataset_name):
         "pubmed": "PubMed",
         "dblp": "DBLP",
         "photo": "Photo",
-        "flickr": "Flickr",
         "blogcatalog": "BlogCatalog",
         "usps": "USPS",
         "hhar": "HHAR",

@@ -3,11 +3,9 @@ SOURCE_COMMITS = {
     "tdar": "20cba4277d3766408a879ca4d3e54a125d507cb3",
     "migdiff": "f1ca0bfcc969a51e1f9b154f655d0fed39118b81",
     "mate": "af88c4dabed0f7cbc469d6d6ee1d548e1d875de5",
-    "asdvae": "b4e962d750b140389d2423ea20a970b8476f1211",
     "sat": "39801fadd051198928d670095bd83fe4566ea650",
     "itr": "d954b7081ccb23de0614620a4e6e7f49bc8386d1",
     "pcfi": "73eb604af4c1670aa6d119ef9a72c2df6b756b51",
-    "megae": "c6452e562100bdcf897946f85f5c69511fbc3ac7",
     "amer": "paper-only:10.1109/TCYB.2022.3166539",
 }
 
@@ -17,11 +15,9 @@ DISPLAY_NAMES = {
     "tdar": "TDAR",
     "migdiff": "MIGDiff",
     "mate": "MATE",
-    "asdvae": "ASD-VAE",
     "sat": "SAT/NANG",
     "itr": "ITR",
     "pcfi": "PCFI",
-    "megae": "MEGAE",
     "amer": "AMER",
 }
 
@@ -89,18 +85,6 @@ CONFIGS = {
         "edge_mask_probability": 0.8,
         "checkpoint": "validation Recall@50 every 20 epochs",
     },
-    "asdvae": {
-        "epochs": 2000,
-        "imputer_updates": 500,
-        "lr": 1e-3,
-        "weight_decay": 1e-2,
-        "dropout": 0.4,
-        "hidden_dim": 64,
-        "feature_propagation_steps": 10,
-        "gan_alpha_missing": 10.0,
-        "beta_2": 200.0,
-        "checkpoint": "final imputer update in released alternating schedule",
-    },
     "sat": {
         "epochs": 1000,
         "lr": 1e-3,
@@ -131,16 +115,6 @@ CONFIGS = {
         "alpha": 0.9,
         "beta": 1.0,
         "checkpoint": "deterministic propagation; no learned checkpoint",
-    },
-    "megae": {
-        "epochs": 100,
-        "lr": 1e-3,
-        "gamma": 0.15,
-        "hidden_dim": 256,
-        "bottleneck_dim": 64,
-        "channels": 5,
-        "inverse_ridge": 1e-4,
-        "checkpoint": "validation missing-feature RMSE",
     },
     "amer": {
         "epochs": 1000,

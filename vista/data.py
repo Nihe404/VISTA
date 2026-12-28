@@ -1,8 +1,5 @@
 import random
 import os
-import zipfile
-from urllib.request import urlretrieve
-from torch_geometric.datasets import Actor
 import numpy as np
 import torch
 from scipy.optimize import linear_sum_assignment
@@ -10,12 +7,10 @@ from sklearn.neighbors import kneighbors_graph
 from sklearn.metrics import adjusted_rand_score as ari_score
 from sklearn.metrics import f1_score
 from sklearn.metrics.cluster import normalized_mutual_info_score as nmi_score
-from torch_geometric.datasets import Amazon, AttributedGraphDataset, Coauthor, Planetoid, CitationFull, Flickr, Reddit
+from torch_geometric.datasets import Amazon, AttributedGraphDataset, Coauthor, Planetoid, CitationFull
 from torch_geometric.data import Data
 from torch_geometric.nn.conv.gcn_conv import gcn_norm
 from torch_geometric.utils import dense_to_sparse, to_torch_sparse_tensor, to_undirected
-from torch_geometric.datasets import HeterophilousGraphDataset
-from torch_geometric.transforms import ToUndirected
 
 
 PACKAGE_ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -24,7 +19,6 @@ DATA_ROOT = os.environ.get(
     "VISTA_DATA_ROOT",
     os.path.join(REPOSITORY_ROOT, "data"),
 )
-TWITCH_GAMERS_URL = "https://snap.stanford.edu/data/twitch_gamers.zip"
 NON_GRAPH_DATASET_IDS = {
     "usps": "1d-PBz2Hk3ZHbgr4QeaZuD7Dsk1Qw21jw",
     "hhar": "1bCBvv3ENYScXPf0uST9tZ1diaSnK5aLg",
@@ -48,56 +42,6 @@ def load_npy_graph_dataset(name):
     data = Data(x=x, edge_index=edge_index, y=y)
     num_classes = int(y.max().item()) + 1
     return data, num_classes
-
-
-def load_twitch_gamers_dataset():
-    dataset_dir = os.path.join(DATA_ROOT, "twitch_gamers")
-    processed_path = os.path.join(dataset_dir, "processed", "data.pt")
-    if os.path.exists(processed_path):
-        try:
-            data = torch.load(processed_path, weights_only=False)
-        except TypeError:
-            data = torch.load(processed_path)
-        return data, int(data.y.max().item()) + 1
-
-    raw_dir = os.path.join(dataset_dir, "raw")
-    os.makedirs(raw_dir, exist_ok=True)
-    zip_path = os.path.join(raw_dir, "twitch_gamers.zip")
-    if not os.path.exists(zip_path):
-        urlretrieve(TWITCH_GAMERS_URL, zip_path)
-
-    with zipfile.ZipFile(zip_path) as archive:
-        archive.extractall(raw_dir)
-
-    import pandas as pd
-
-    features_path = os.path.join(raw_dir, "large_twitch_features.csv")
-    edges_path = os.path.join(raw_dir, "large_twitch_edges.csv")
-    features = pd.read_csv(features_path).sort_values("numeric_id")
-    features["created_at"] = pd.to_datetime(features["created_at"]).map(pd.Timestamp.toordinal)
-    features["updated_at"] = pd.to_datetime(features["updated_at"]).map(pd.Timestamp.toordinal)
-    features["language"] = features["language"].astype("category").cat.codes
-
-    feature_columns = [
-        "views",
-        "life_time",
-        "created_at",
-        "updated_at",
-        "dead_account",
-        "language",
-        "affiliate",
-    ]
-    x = torch.from_numpy(features[feature_columns].to_numpy(dtype=np.float32).copy())
-    y = torch.from_numpy(features["mature"].to_numpy(dtype=np.int64).copy()).view(-1)
-
-    edges = pd.read_csv(edges_path).to_numpy(dtype=np.int64).copy()
-    edge_index = torch.from_numpy(edges.T).long()
-    edge_index = to_undirected(edge_index, num_nodes=x.size(0))
-    data = Data(x=x, edge_index=edge_index, y=y)
-
-    os.makedirs(os.path.dirname(processed_path), exist_ok=True)
-    torch.save(data, processed_path)
-    return data, int(y.max().item()) + 1
 
 
 def download_google_drive_file(file_id, output_path):
@@ -171,29 +115,16 @@ def load_data(name):
     if name == 'Cora':
         dataset = Planetoid(root=DATA_ROOT, name='Cora')
 
-    elif name=="Actor":
-        dataset = Actor(root=os.path.join(DATA_ROOT, 'Actor'))
-    
-    elif name == 'Roman-empire':
-        dataset = HeterophilousGraphDataset(root=DATA_ROOT, name='Roman-empire', transform=ToUndirected())
-
-
     elif name in ['PubMed', 'Pubmed', 'pubmed']:
         dataset = Planetoid(root=DATA_ROOT, name='Pubmed')
-    elif name in ['Photo']:
-        dataset = Amazon(root=DATA_ROOT, name='Photo')
-    elif name == 'Computers':
-        dataset = Amazon(root=DATA_ROOT, name='Computers')
+    elif name in ['Photo', 'Computers']:
+        dataset = Amazon(root=DATA_ROOT, name=name)
     elif name == 'CS':
         dataset = Coauthor(root=DATA_ROOT, name='CS')
     elif name == 'Physics':
         dataset = Coauthor(root=DATA_ROOT, name='Physics')
-    elif name in ['Flickr', 'flickr']:
-        dataset = Flickr(root=os.path.join(DATA_ROOT, 'Flickr'))
     elif name in ['BlogCatalog', 'Blogcatalog', 'blogcatalog', 'Blog']:
         dataset = AttributedGraphDataset(root=os.path.join(DATA_ROOT, 'AttributedGraph'), name='BlogCatalog')
-    elif name in ['TwitchGamers', 'Twitch-Gamers', 'twitch_gamers', 'twitch-gamers']:
-        return load_twitch_gamers_dataset()
     elif name in ['USPS', 'usps', 'USPS-3NN', 'usps-3nn']:
         return load_non_graph_knn_dataset('usps', neighbors=3)
     elif name in ['HHAR', 'hhar', 'HHAR-3NN', 'hhar-3nn']:
@@ -204,50 +135,6 @@ def load_data(name):
         dataset = CitationFull(root=os.path.join(DATA_ROOT, 'CitationFull'), name='cora')
     elif name in ['CiteSeer', 'citeseer']:
         dataset = Planetoid(root=DATA_ROOT, name='CiteSeer')
-    elif name in ['Reddit', 'reddit', 'reddeit']:
-        processed_path = os.path.join(DATA_ROOT, 'Reddit', 'processed', 'data.pt')
-        if os.path.exists(processed_path):
-            try:
-                data = torch.load(processed_path, weights_only=False)
-            except TypeError:
-                data = torch.load(processed_path)
-            if isinstance(data, tuple):
-                data = data[0]
-            if isinstance(data, dict):
-                data = Data(**data)
-            num_classes = int(data.y.max().item()) + 1
-            return data, num_classes
-        dataset = Reddit(root=DATA_ROOT)
-    elif name in ['Arxiv', 'arxiv', 'ogbn-arxiv', 'ogbn_arxiv']:
-        try:
-            from ogb.nodeproppred import PygNodePropPredDataset
-        except ImportError as exc:
-            raise ImportError(
-                "ogbn-arxiv requires OGB. Install it with: "
-                "/home/xhj/miniconda3/envs/gnc/bin/python -m pip install ogb"
-            ) from exc
-
-        dataset = PygNodePropPredDataset(name='ogbn-arxiv', root=DATA_ROOT)
-        data = dataset[0]
-        data.y = data.y.view(-1).long()
-        data.edge_index = to_undirected(data.edge_index, num_nodes=data.num_nodes)
-        num_classes = dataset.num_classes
-        return data, num_classes
-    elif name in ['Products', 'products', 'ogbn-products', 'ogbn_products']:
-        try:
-            from ogb.nodeproppred import PygNodePropPredDataset
-        except ImportError as exc:
-            raise ImportError(
-                "ogbn-products requires OGB. Install it with: "
-                "/home/xhj/miniconda3/envs/gnc/bin/python -m pip install ogb"
-            ) from exc
-
-        dataset = PygNodePropPredDataset(name='ogbn-products', root=DATA_ROOT)
-        data = dataset[0]
-        data.y = data.y.view(-1).long()
-        data.edge_index = to_undirected(data.edge_index, num_nodes=data.num_nodes)
-        num_classes = dataset.num_classes
-        return data, num_classes
     elif name in ['Wiki', 'wiki', 'Wikipedia', 'wikipedia']:
         processed_path = os.path.join(DATA_ROOT, 'wiki', 'processed', 'data.pt')
         if not os.path.exists(processed_path):

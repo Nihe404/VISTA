@@ -156,8 +156,6 @@ def run_experiment(args):
             if "epochs" not in config:
                 raise ValueError(f"{method} has no epoch-based training loop")
             config["epochs"] = int(args.epochs)
-            if method == "asdvae":
-                config["imputer_updates"] = max(1, int(args.epochs) // 4)
             config["epochs_override"] = True
         started = time.time()
         print(
