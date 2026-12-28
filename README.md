@@ -7,7 +7,7 @@ A Benchmark and a Simple Scalable Framework
 
 **17 datasets** &nbsp; / &nbsp; **32 baselines** &nbsp; / &nbsp; **4 metrics**
 
-[Quick start](#quick-start) &nbsp; &middot; &nbsp; [Datasets](#datasets) &nbsp; &middot; &nbsp; [Presets](#presets) &nbsp; &middot; &nbsp; [Baselines](#baselines) &nbsp; &middot; &nbsp; [Evaluation](#evaluation)
+[Quick start](#quick-start) &nbsp; &middot; &nbsp; [Datasets](#datasets) &nbsp; &middot; &nbsp; [Presets](#presets) &nbsp; &middot; &nbsp; [Baselines](#baselines) &nbsp; &middot; &nbsp; [Evaluation](#evaluation) &nbsp; &middot; &nbsp; [Citation](#citation)
 
 </div>
 
@@ -114,3 +114,18 @@ Please cite the original methods and follow the licenses of their upstream imple
 - **Metrics.** ACC and Macro-F1 use Hungarian alignment. NMI uses arithmetic normalization. Per-epoch VISTA logs show percentages, while the final metrics dictionary contains fractions.
 - **Checkpoint selection.** The VISTA loss does not use labels. The benchmark presets use ground-truth labels to select an epoch from evaluations every five epochs over 400 epochs. The criterion is ACC except for Photo (NMI), Wiki (mean NMI and ARI), and USPS and HHAR (mean of all four metrics). Use `--selection_metric last` to evaluate only the final epoch without label-based selection.
 - **Numerical reproducibility.** The Cora run was checked with Python 3.12, PyTorch 2.11.0, PyG 2.8.0 and scikit-learn 1.9.0. CPU thread settings, PCA and hardware can affect results even with a fixed seed.
+
+## Citation
+
+If you use VISTA or the benchmark in your research, please cite our [ICLR 2027 paper](https://openreview.net/forum?id=oxLYdtXQQA).
+
+```bibtex
+@inproceedings{xie2027rethinking,
+  title     = {Rethinking Progress in Attribute-Missing Graph Clustering: A Benchmark and a Simple Scalable Framework},
+  author    = {Xie, Hengjie and Liu, Hui and Chen, Qiang and Zheng, Zijian and
+               Ma, SiYuan and Li, Zengyang and Zeng, Zhigang and Chen, Yi and Su, Xiu},
+  booktitle = {The Fifteenth International Conference on Learning Representations},
+  year      = {2027},
+  url       = {https://openreview.net/forum?id=oxLYdtXQQA}
+}
+```
